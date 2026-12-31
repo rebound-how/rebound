@@ -68,52 +68,45 @@ import PageTitle from "@/components/_ui/PageTitle.astro";
 
   let converters = document.querySelectorAll(".priceConverter");
 
+  // Returns { eur, usd } per 1 GBP, or null if no source answers.
+  async function getGbpRates() {
+    try {
+      const response = await fetchWithFallback([
+        "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/gbp.min.json",
+        "https://latest.currency-api.pages.dev/v1/currencies/gbp.min.json",
+      ]);
+      const { gbp } = await response.json();
+      if (gbp.eur > 0 && gbp.usd > 0) return { eur: gbp.eur, usd: gbp.usd };
+    } catch (e) {
+      console.log(e);
+    }
+
+    // Backup: European Central Bank reference rates, hosted by AllRatesToday
+    try {
+      const response = await fetch(
+        "https://allratestoday.com/api/compat/exchangerate-host/latest?base=GBP&symbols=EUR,USD"
+      );
+      const { rates } = await response.json();
+      if (rates.EUR > 0 && rates.USD > 0) {
+        return { eur: rates.EUR, usd: rates.USD };
+      }
+    } catch (e) {
+      console.log(e);
+    }
+
+    return null;
+  }
+
   async function getSetCurrency() {
-    for (c of converters) {
-      let eur = null;
-      let usd = null;
-      const source = c.querySelector(".priceConverter__gbp");
-      const price = source.dataset.value;
-      const eurWrapper = c.querySelector(".priceConverter__eur");
-      const usdWrapper = c.querySelector(".priceConverter__usd");
+    const rates = await getGbpRates();
+    if (!rates) return;
 
-      try {
-        const responseEur = await fetchWithFallback([
-          "https://cdn.jsdelivr.net/gh/fawazahmed0/currency-api@1/latest/currencies/gbp/eur.min.json",
-          "https://cdn.jsdelivr.net/gh/fawazahmed0/currency-api@1/latest/currencies/gbp/eur.json",
-          "https://raw.githubusercontent.com/fawazahmed0/currency-api/1/latest/currencies/gbp/eur.min.json",
-          "https://raw.githubusercontent.com/fawazahmed0/currency-api/1/latest/currencies/gbp/eur.json",
-        ]);
-        if (!responseEur.ok) {
-          throw new Error(responseEur.statusText);
-        } else {
-          const eurData = await responseEur.json();
-          eur = price * eurData.eur;
-          roundedEur = Math.round((eur + Number.EPSILON) * 100) / 100;
-          eurWrapper.innerText = `€${roundedEur.toString()}`;
-        }
-      } catch (e) {
-        console.log(e);
-      }
-
-      try {
-        const responseUsd = await fetchWithFallback([
-          "https://cdn.jsdelivr.net/gh/fawazahmed0/currency-api@1/latest/currencies/gbp/usd.min.json",
-          "https://cdn.jsdelivr.net/gh/fawazahmed0/currency-api@1/latest/currencies/gbp/usd.json",
-          "https://raw.githubusercontent.com/fawazahmed0/currency-api/1/latest/currencies/gbp/usd.min.json",
-          "https://raw.githubusercontent.com/fawazahmed0/currency-api/1/latest/currencies/gbp/usd.json",
-        ]);
-        if (!responseUsd.ok) {
-          throw new Error(responseUsd.statusText);
-        } else {
-          const usdData = await responseUsd.json();
-          usd = price * usdData.usd;
-          roundedUsd = Math.round((usd + Number.EPSILON) * 100) / 100;
-          usdWrapper.innerText = `$${roundedUsd.toString()}`;
-        }
-      } catch (e) {
-        console.log(e);
-      }
+    for (const c of converters) {
+      const price = c.querySelector(".priceConverter__gbp").dataset.value;
+      const eur = Math.round((price * rates.eur + Number.EPSILON) * 100) / 100;
+      const usd = Math.round((price * rates.usd + Number.EPSILON) * 100) / 100;
+      c.querySelector(".priceConverter__eur").innerText = `€${eur}`;
+      c.querySelector(".priceConverter__usd").innerText = `$${usd}`;
     }
   }
 
